@@ -35,6 +35,10 @@ function errorOf(callable $f): string
 $env = fn (string $n, string $d): string => getenv($n) ?: $d;
 
 check(NexPdf::version() !== '', 'version');
+check(Document::isEbookZip(file_get_contents(__DIR__ . '/fixtures/book.epub')), 'epub is an e-book');
+check(Document::isEbookZip(file_get_contents(__DIR__ . '/fixtures/comic.cbz')), 'cbz is an e-book');
+check(!Document::isEbookZip(file_get_contents(__DIR__ . '/fixtures/office.docx')), 'docx is not an e-book');
+check(!Document::isEbookZip(file_get_contents(__DIR__ . '/fixtures/sample.pdf')), 'pdf is not an e-book');
 $doc = Document::open(__DIR__ . '/fixtures/sample.pdf');
 check($doc->pageCount() === 1, 'page count');
 check(str_contains($doc->extractPageText(0), 'Relatório'), 'text');
@@ -76,6 +80,8 @@ $locked = $doc->saveBytes();
 check(errorOf(fn () => Document::openBytes($locked)) !== '', 'password required');
 check(Document::openBytes($locked, 'user')->pageCount() === 3, 'reopen');
 check(Document::fromHtml('<h1>Olá</h1>')->pageCount() === 1, 'html');
+check(Document::open(__DIR__ . '/fixtures/book.epub')->pageCount() >= 1, 'open epub');
+check(Document::open(__DIR__ . '/fixtures/comic.cbz')->pageCount() === 2, 'open cbz');
 $doc->close();
 try {
     $doc->pageCount();

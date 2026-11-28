@@ -40,13 +40,16 @@ final class Document
     }
 
     /**
-     * Opens a PDF (or a JPEG/PNG/TIFF picture) from bytes; Word, Excel and PowerPoint files are converted.
-     * $password opens encrypted files.
+     * Opens a PDF (or a JPEG/PNG/TIFF picture) from bytes; Word, Excel and PowerPoint files, EPUB / FictionBook /
+     * XPS books and CBZ comics are converted. $password opens encrypted files.
      */
     public static function openBytes(string $data, ?string $password = null): self
     {
         if ($password !== null) {
             return NexPdf::openBytesWithPassword($data, $password);
+        }
+        if (self::isEbookZip($data)) {
+            return NexPdf::openEbook($data);
         }
         if (str_starts_with($data, "PK\x03\x04")) {
             return NexPdf::openOffice($data);
@@ -107,5 +110,57 @@ final class Document
     public function __clone()
     {
         throw new \LogicException('use copy() to duplicate a document');
+    }
+
+    /**
+     * Whether a ZIP is an EPUB, zipped FictionBook, XPS/OpenXPS or a CBZ holding only pictures (for
+     * openEbook) rather than an Office file. Reads entry names only.
+     * @internal
+     */
+    public static function isEbookZip(string $data): bool
+    {
+        if (\strlen($data) < 30 || !str_starts_with($data, "PK\x03\x04")) {
+            return false;
+        }
+        ['n' => $n, 'x' => $x] = unpack('vn/vx', $data, 26);
+        if (substr($data, 30, $n) === 'mimetype' && substr($data, 30 + $n + $x, 20) === 'application/epub+zip') {
+            return true;
+        }
+        $pictures = $others = 0;
+        foreach (self::zipNames($data) as $name) {
+            $k = strtolower($name);
+            if ($k === 'meta-inf/container.xml' || str_ends_with($k, '.fb2') || str_ends_with($k, '.fdseq')
+                || str_ends_with($k, '.fpage') || str_contains($k, '.fpage/')) {
+                return true;
+            }
+            if (str_ends_with($k, '/') || str_starts_with($k, '__macosx/') || $k === 'comicinfo.xml'
+                || str_ends_with($k, '.ds_store') || str_ends_with($k, 'thumbs.db')) {
+                continue;
+            }
+            preg_match('/\.(jpe?g|png|tiff?)$/', $k) ? $pictures++ : $others++;
+        }
+        return $pictures > 0 && $others === 0;
+    }
+
+    /** @return list<string> entry names from the central directory; empty when it cannot be found. */
+    private static function zipNames(string $data): array
+    {
+        $len = \strlen($data);
+        $from = max(0, $len - 22 - 0xFFFF);
+        $eocd = strrpos(substr($data, $from), "PK\x05\x06");
+        if ($eocd === false || $from + $eocd + 22 > $len) {
+            return [];
+        }
+        ['count' => $count, 'offset' => $p] = unpack('vcount/x4/Voffset', $data, $from + $eocd + 10);
+        $names = [];
+        for (; $count > 0 && $p + 46 <= $len && substr($data, $p, 4) === "PK\x01\x02"; $count--) {
+            ['n' => $n, 'x' => $x, 'c' => $c] = unpack('vn/vx/vc', $data, $p + 28);
+            if ($p + 46 + $n > $len) {
+                break;
+            }
+            $names[] = substr($data, $p + 46, $n);
+            $p += 46 + $n + $x + $c;
+        }
+        return $names;
     }
 }
