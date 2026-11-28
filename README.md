@@ -1,15 +1,16 @@
-# NexPDF for PHP (`nexpdf/nexpdf`)
+# NexPDF for PHP (`nexdevit/nexpdf`)
 
 > This repository holds the open-source (MIT) bindings of **NexPDF**, a commercial PDF SDK.
 > The NexPDF engine it calls is proprietary and distributed separately as binaries; viewing works
-> without a key, and every other feature needs a NexPDF license key. Synced from the NexPDF source
-> tree at commit `f43c339`.
+> without a key, and every other feature needs a NexPDF license key. The engine for each release is
+> attached to this repository's [Releases](../../releases). Synced from the NexPDF source tree at
+> commit `1fafee2`.
 
 
 The NexPDF engine for PHP 8.1+ through the FFI extension. All 121 functions of the C ABI
 (`crates/nexpdf-ffi/include/nexpdf.h`) are available, generated from the header by
-`scripts/gen_sdks.py`: those that take a document are methods of `NexPdf\Document`, the rest are
-static methods of `NexPdf\NexPdf`. Options and results are the same JSON strings as in every NexPDF
+`scripts/gen_sdks.py`: those that take a document are methods of `Nexdevit\NexPdf\Document`, the rest are
+static methods of `Nexdevit\NexPdf\NexPdf`. Options and results are the same JSON strings as in every NexPDF
 SDK; byte buffers are PHP binary strings.
 
 ## Requirements
@@ -17,7 +18,7 @@ SDK; byte buffers are PHP binary strings.
 - `ext-ffi` with `ffi.enable=true` in php.ini for web servers (the default, `preload`, only allows
   FFI in the CLI and preloaded scripts).
 - The native library: `cargo build --release -p nexpdf-ffi`. It is loaded from
-  `NexPdf\Native::load($path)`, `$NEXPDF_LIB_PATH`, the repository's `target/release`, then the
+  `Nexdevit\NexPdf\Native::load($path)`, `$NEXPDF_LIB_PATH`, the repository's `target/release`, then the
   system loader.
 
 ## Install
@@ -25,15 +26,15 @@ SDK; byte buffers are PHP binary strings.
 ```json
 {
     "repositories": [{ "type": "path", "url": "path/to/nexpdf/sdks/php" }],
-    "require": { "nexpdf/nexpdf": "*" }
+    "require": { "nexdevit/nexpdf": "*" }
 }
 ```
 
 ## Quick start
 
 ```php
-use NexPdf\Document;
-use NexPdf\NexPdf;
+use Nexdevit\NexPdf\Document;
+use Nexdevit\NexPdf\NexPdf;
 
 NexPdf::activateLicense(file_get_contents('license.xml'), 'server', 'com.acme.app');
 
@@ -51,7 +52,7 @@ $report = json_decode(NexPdf::verifySignaturesJson(file_get_contents('signed.pdf
 
 ## Conventions
 
-- Failures throw `NexPdf\NexPdfException` with the engine's message; `activateLicense` sets the
+- Failures throw `Nexdevit\NexPdf\NexPdfException` with the engine's message; `activateLicense` sets the
   exception code (-1 … -7) for a rejected key.
 - A document is freed when the object is destroyed, or at once with `close()`; a closed document
   throws `LogicException`. `copy()` gives an independent copy.

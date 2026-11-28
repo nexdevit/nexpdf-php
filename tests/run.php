@@ -3,13 +3,13 @@
 // license.xml path (platform $NEXPDF_PLATFORM, default "server"; app id $NEXPDF_APP_ID, default "sdk-tests").
 declare(strict_types=1);
 
-use NexPdf\Document;
-use NexPdf\NexPdf;
-use NexPdf\NexPdfException;
+use Nexdevit\NexPdf\Document;
+use Nexdevit\NexPdf\NexPdf;
+use Nexdevit\NexPdf\NexPdfException;
 
 spl_autoload_register(function (string $class): void {
-    $file = __DIR__ . '/../src/' . substr($class, strlen('NexPdf\\')) . '.php';
-    if (str_starts_with($class, 'NexPdf\\') && is_file($file)) {
+    $file = __DIR__ . '/../src/' . substr($class, strlen('Nexdevit\\NexPdf\\')) . '.php';
+    if (str_starts_with($class, 'Nexdevit\\NexPdf\\') && is_file($file)) {
         require $file;
     }
 });
