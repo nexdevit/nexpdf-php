@@ -31,7 +31,7 @@ trait GeneratedFunctions
     /**
      * `nexpdf_from_html`
      */
-    public static function fromHtml(?string $html = null): Document
+    public static function fromHtml(?string $html): Document
     {
         Native::clear();
         return Document::adopt(Native::ffi()->nexpdf_from_html($html));
@@ -99,9 +99,21 @@ trait GeneratedFunctions
     }
 
     /**
-     * Production signatures. options_json: {"name","reason","location","contact","field","tsa_url",
-     * "ltv":true,"appearance":{"page":0,"rect":[llx,lly,urx,ury],"ink":"x,y;x,y|...","text":"..."}}.
+     * Production signatures. options_json: {"name","reason","location","contact","field","use_empty_field":false,"tsa_url",
+     * "ltv":true,"reserved":<bytes for the signature>,"appearance":{"page":0,"rect":[llx,lly,urx,ury],"ink":"x,y;x,y|...","text":"..."}}.
+     * "field": fully qualified name; an existing unsigned signature field of that name is signed in place
+     * (already signed, or not a signature field: error), another name creates that field. Without "field"
+     * a new "Signature<n>" field is added, unless "use_empty_field":true, which signs the first unsigned
+     * signature field (a new field when there is none). A signature put into an existing field uses its
+     * widget's page and rect, and gets the appearance (default text, or "appearance" ink/text) when the
+     * widget is visible. In a new field it is visible only with "appearance" (page, rect in PDF points;
+     * "text" lines may use {name} {date} {reason} {location}; "ink" strokes in 0..1, y down).
      * p12 NULL = new self-signed certificate. Wrong password: empty result, last error "incorrect password".
+     * "policy": "icp-brasil-ad-rb" or "icp-brasil-ad-rt" (ICP-Brasil, DOC-ICP-15.03), or "icp-brasil" (AD-RB
+     * for level B-B, AD-RT for B-T and above): adds the signature-policy-identifier attribute and
+     * /Filter /PBAD_PAdES /SubFilter /PBAD.PAdES. AD-RT needs a time-stamp from an ICP-Brasil ACT.
+     * The verify functions report "policy": null or {"oid","name","hash_ok","icp_brasil","problems":[...]};
+     * ICP-Brasil signatures are checked against the bundled AC Raiz v5, v10, v11 and v12.
      */
     public static function pkcs12InfoJson(string $data, ?string $password = null): string
     {
@@ -129,6 +141,17 @@ trait GeneratedFunctions
         $b0 = Native::buffer($prepared);
         $b1 = Native::buffer($cert);
         return Native::takeBytes(Native::ffi()->nexpdf_external_signature_data($b0, \strlen($prepared), $b1, \strlen($cert)));
+    }
+
+    /**
+     * `nexpdf_external_signature_data_with_options`
+     */
+    public static function externalSignatureDataWithOptions(string $prepared, string $cert, ?string $optionsJson = null): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($prepared);
+        $b1 = Native::buffer($cert);
+        return Native::takeBytes(Native::ffi()->nexpdf_external_signature_data_with_options($b0, \strlen($prepared), $b1, \strlen($cert), $optionsJson));
     }
 
     /**
@@ -162,5 +185,304 @@ trait GeneratedFunctions
         Native::clear();
         $b0 = Native::buffer($data);
         return Document::adopt(Native::ffi()->nexpdf_open_bytes_with_password($b0, \strlen($data), $password));
+    }
+
+    /**
+     * Fills a Word template and converts it to PDF. NULL on failure.
+     */
+    public static function templateDocxToPdf(string $templateBytes, ?string $dataJson = null, ?string $optionsJson = null): Document
+    {
+        Native::clear();
+        $b0 = Native::buffer($templateBytes);
+        return Document::adopt(Native::ffi()->nexpdf_template_docx_to_pdf($b0, \strlen($templateBytes), $dataJson, $optionsJson));
+    }
+
+    /**
+     * Fills a Word template; returns the new .docx (empty on failure). Free with nexpdf_free_bytes.
+     */
+    public static function templateDocxFill(string $templateBytes, ?string $dataJson = null): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($templateBytes);
+        return Native::takeBytes(Native::ffi()->nexpdf_template_docx_fill($b0, \strlen($templateBytes), $dataJson));
+    }
+
+    /**
+     * Fills an HTML template (values HTML-escaped, {{{raw}}} not) and converts it to PDF. NULL on failure.
+     */
+    public static function templateHtmlToPdf(?string $htmlUtf8, ?string $dataJson = null, ?string $optionsJson = null): Document
+    {
+        Native::clear();
+        return Document::adopt(Native::ffi()->nexpdf_template_html_to_pdf($htmlUtf8, $dataJson, $optionsJson));
+    }
+
+    /**
+     * nexpdf_add_document_timestamp for the bytes of a PDF file (e.g. straight from nexpdf_sign_pkcs12).
+     */
+    public static function addDocumentTimestampBytes(string $data, ?string $optionsJson = null): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        return Native::takeBytes(Native::ffi()->nexpdf_add_document_timestamp_bytes($b0, \strlen($data), $optionsJson));
+    }
+
+    /**
+     * `nexpdf_document_timestamp_request`
+     */
+    public static function documentTimestampRequest(string $prepared, ?string $hash = null): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($prepared);
+        return Native::takeBytes(Native::ffi()->nexpdf_document_timestamp_request($b0, \strlen($prepared), $hash));
+    }
+
+    /**
+     * `nexpdf_complete_document_timestamp`
+     */
+    public static function completeDocumentTimestamp(string $prepared, string $token): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($prepared);
+        $b1 = Native::buffer($token);
+        return Native::takeBytes(Native::ffi()->nexpdf_complete_document_timestamp($b0, \strlen($prepared), $b1, \strlen($token)));
+    }
+
+    /**
+     * Registers a TrueType/OpenType font (or .ttc) used for text the bundled fonts cannot show
+     *  (CJK, Arabic, …) when XFA forms are laid out; the data is copied. 1, or -1.
+     */
+    public static function registerFallbackFont(string $data): int
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        return Native::checked(Native::ffi()->nexpdf_register_fallback_font($b0, \strlen($data)));
+    }
+
+    /**
+     * Same for a PNG or JPEG image (module: conversion); rect and points in pixels (origin top-left),
+     *  page null.
+     */
+    public static function readBarcodesImageJson(string $data, ?string $optionsJson = null): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        return Native::takeString(Native::ffi()->nexpdf_read_barcodes_image_json($b0, \strlen($data), $optionsJson));
+    }
+
+    /**
+     * Loads an ONNX model and registers it. `options_json`: {"kind":"detection"|"recognition"|"classification",
+     *  "languages":"ar+fa+ur","name":"arabic","input_height":48,"max_side":1536}. A recognition
+     *  model needs its character dictionary (UTF-8, one symbol per line); a detection model takes
+     *  NULL, and so does a text-direction classifier (0°/180°). A model of the same kind and name replaces the earlier one. 1, or 0 (last error).
+     */
+    public static function ocrLoadModel(?string $optionsJson, string $model, ?string $dictionary = null): int
+    {
+        Native::clear();
+        $b1 = Native::buffer($model);
+        return Native::checked(Native::ffi()->nexpdf_ocr_load_model($optionsJson, $b1, \strlen($model), $dictionary));
+    }
+
+    /**
+     * [{"kind","name","languages":["ar",...],"symbols","size"}]
+     */
+    public static function ocrModelsJson(): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_ocr_models_json());
+    }
+
+    /**
+     * Unloads the models of any of `languages` ("ar+fa"); NULL or "" unloads all. Count removed.
+     */
+    public static function ocrUnloadModels(?string $languages = null): int
+    {
+        Native::clear();
+        return Native::checked(Native::ffi()->nexpdf_ocr_unload_models($languages));
+    }
+
+    /**
+     * DER TimeStampReq over the value of the last signature (hash NULL = SHA-256). The signature
+     *  must cover the whole file. Free with nexpdf_free_bytes.
+     */
+    public static function signatureTimestampRequest(string $data, ?string $hash = null): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        return Native::takeBytes(Native::ffi()->nexpdf_signature_timestamp_request($b0, \strlen($data), $hash));
+    }
+
+    /**
+     * Stores a DER TimeStampResp or TimeStampToken in the last signature (signed bytes unchanged).
+     *  The token must verify and be issued for that signature. Returns the PDF.
+     */
+    public static function addSignatureTimestamp(string $data, string $token): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        $b1 = Native::buffer($token);
+        return Native::takeBytes(Native::ffi()->nexpdf_add_signature_timestamp($b0, \strlen($data), $b1, \strlen($token)));
+    }
+
+    /**
+     * HTTP requests nexpdf_add_ltv still needs: [{"method":"POST","url","content_type","body":"<base64>"}]
+     *  given responses_json (NULL at first): the same objects plus "response":"<base64>" or, for a
+     *  request that failed, "error":"HTTP 404". [] when nothing is missing.
+     */
+    public static function ltvRequestsJson(string $data, ?string $responsesJson = null): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        return Native::takeString(Native::ffi()->nexpdf_ltv_requests_json($b0, \strlen($data), $responsesJson));
+    }
+
+    /**
+     * nexpdf_add_ltv with the fetched answers (missing ones count as failed): adds /DSS as an
+     *  incremental update and returns the PDF.
+     */
+    public static function addLtvWithResponses(string $data, ?string $responsesJson = null): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        return Native::takeBytes(Native::ffi()->nexpdf_add_ltv_with_responses($b0, \strlen($data), $responsesJson));
+    }
+
+    /**
+     * nexpdf_template_docx_fill with options_json (NULL = defaults): "strict" (a missing field
+     *  fails, naming it and where the tag is) and "locale" (en, pt, pt-BR, es, fr, de, it, nl, ...:
+     *  month/day names and separators of date, number, currency and percent). Returns the filled
+     *  .docx, empty on failure. Free with nexpdf_free_bytes.
+     */
+    public static function templateDocxFillWith(string $templateBytes, ?string $dataJson = null, ?string $optionsJson = null): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($templateBytes);
+        return Native::takeBytes(Native::ffi()->nexpdf_template_docx_fill_with($b0, \strlen($templateBytes), $dataJson, $optionsJson));
+    }
+
+    /**
+     * Full PAdES-B-LTA validation: for every document time-stamp, whether the /DSS of the revision
+     *  it time-stamps holds every certificate and revocation entry (OCSP / CRL) for the chains of
+     *  the earlier signatures, their signature time-stamp authorities and earlier document
+     *  time-stamps. trust_roots_pem (nullable): PEM roots that need not be in the /DSS. Returns
+     *  {"complete":bool,"timestamps":[{"field","time","valid","has_dss","complete","covers":[field],
+     *  "issues":[{"field","role":"signer"|"signature-timestamp"|"document-timestamp","subject",
+     *  "kind":"missing-certificate"|"missing-revocation"|"revoked"|"ocsp-bad-signature"|
+     *  "ocsp-unauthorized-responder"|"ocsp-untrusted-responder"|"ocsp-not-current"|
+     *  "ocsp-unknown-status"}]}]}. OCSP responses are verified: signature, responder (the issuing
+     *  CA or a certificate it delegated with id-kp-OCSPSigning), responder chain to the roots,
+     *  thisUpdate/nextUpdate around the time-stamp that protects the /DSS, and status; a rejected
+     *  response is reported with its reason plus "missing-revocation" unless other data covers
+     *  the certificate. NULL on failure. Free with nexpdf_free_string.
+     */
+    public static function validateLtaJson(string $data, ?string $trustRootsPem = null): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        return Native::takeString(Native::ffi()->nexpdf_validate_lta_json($b0, \strlen($data), $trustRootsPem));
+    }
+
+    /**
+     * Registers TrueType font data for PDF/A and PDF/UA font substitution (non-embedded fonts with
+     *  the same PostScript or family name use it). Returns the PostScript name, or NULL when the
+     *  data is not a TrueType font with glyf outlines. Free with nexpdf_free_string.
+     */
+    public static function registerSubstituteFont(string $data): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        return Native::takeString(Native::ffi()->nexpdf_register_substitute_font($b0, \strlen($data)));
+    }
+
+    /**
+     * Converts an Excel (.xlsx) workbook into a new PDF document; NOW() and TODAY() in formulas
+     *  without a cached value return the wall-clock time clock_unix_seconds (seconds from
+     *  1970-01-01 00:00, fractions allowed, no time zone applied). NULL on error (module:
+     *  conversion).
+     */
+    public static function openXlsxWithClock(string $data, float $clockUnixSeconds): Document
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        return Document::adopt(Native::ffi()->nexpdf_open_xlsx_with_clock($b0, \strlen($data), $clockUnixSeconds));
+    }
+
+    /**
+     * Converts a Word (.docx) document into a new PDF document. options_json (NULL or "" =
+     *  defaults): {"show_comments": false, "show_revisions": false}. show_comments draws the
+     *  comments in balloons in a markup area at the right of each page (the page content scaled
+     *  down, as Word prints with markup); comments are always exported as PDF text annotations
+     *  anchored at the commented text. show_revisions shows tracked changes as markup (coloured
+     *  underlined insertions, struck deletions, change bars) instead of the final document.
+     *  NULL on error (module: conversion).
+     */
+    public static function openDocxWithOptionsJson(string $data, ?string $optionsJson = null): Document
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        return Document::adopt(Native::ffi()->nexpdf_open_docx_with_options_json($b0, \strlen($data), $optionsJson));
+    }
+
+    /**
+     * Sets cells of an Excel (.xlsx) workbook, recalculates every formula and returns the new
+     *  workbook; empty on failure (module: conversion). Styles, merged cells, charts and every part
+     *  not edited are kept. edits_json: {"sheet": "Budget", "edits": [{"cell": "C2", "value": 6.5},
+     *  {"cell": "Summary!B1", "value": "=SUM(Budget!D1:D3)"}, {"cell": "A9", "text": "=as text"},
+     *  {"cell": "B3", "value": null}], "ranges": [{"start": "A10", "rows": [["Tea", 2, "=B10*3"]]}],
+     *  "recalculate": true, "clock_unix_seconds": 1767225600, "rand_seed": 7} (or just the edits
+     *  array). A value is a number, true/false, text (text starting with "=" is a formula) or null
+     *  (clears the cell); "formula" and "text" say which explicitly. Shared formulas are expanded
+     *  when one of their cells changes; changing a cell inside an array formula other than its first
+     *  cell fails. Free with nexpdf_free_bytes.
+     */
+    public static function xlsxEdit(string $data, ?string $editsJson = null): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        return Native::takeBytes(Native::ffi()->nexpdf_xlsx_edit($b0, \strlen($data), $editsJson));
+    }
+
+    /**
+     * The cells of an Excel (.xlsx) workbook: {"sheets": [{"name": "Budget", "cells": [{"cell":
+     *  "B2", "row": 2, "col": 1, "type": "number", "value": 3, "formula": "SUM(B1:B1)"}]}]}; type is
+     *  number, text, bool or error (value is then the error, such as "#DIV/0!"). options_json (NULL
+     *  = all cells, values cached in the file): {"sheet": "Budget", "range": "A1:D20",
+     *  "recalculate": false, "clock_unix_seconds": ..., "rand_seed": ...}. NULL on failure (module:
+     *  conversion). Free with nexpdf_free_string.
+     */
+    public static function xlsxCellsJson(string $data, ?string $optionsJson = null): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        return Native::takeString(Native::ffi()->nexpdf_xlsx_cells_json($b0, \strlen($data), $optionsJson));
+    }
+
+    /**
+     * Applies text operations to a Word (.docx) document and returns the new document; empty on
+     *  failure (module: conversion). ops_json is an array run in order: {"op": "replace", "find":
+     *  "{{client}}", "replace": "ACME", "match_case": true, "required": false} (body, headers,
+     *  footers and notes, also across runs; the text takes the format where the match starts),
+     *  {"op": "set_text", "paragraph": 0, "text": "..."}, {"op": "insert", "after": 3 | "before": 3 |
+     *  "at": "start" | "end", "text": "...", "style": "Heading2"} (without style it copies the
+     *  neighbouring paragraph's settings), {"op": "delete", "paragraph": 5}. Paragraph indices are
+     *  those of nexpdf_docx_paragraphs_json, as the previous operations left them; \n in text is a
+     *  line break, \t a tab. Free with nexpdf_free_bytes.
+     */
+    public static function docxEdit(string $data, ?string $opsJson = null): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        return Native::takeBytes(Native::ffi()->nexpdf_docx_edit($b0, \strlen($data), $opsJson));
+    }
+
+    /**
+     * The paragraphs of a Word (.docx) document, table cells included: [{"index": 0, "style":
+     *  "Title", "text": "...", "in_table": false}]. NULL on failure (module: conversion). Free with
+     *  nexpdf_free_string.
+     */
+    public static function docxParagraphsJson(string $data): string
+    {
+        Native::clear();
+        $b0 = Native::buffer($data);
+        return Native::takeString(Native::ffi()->nexpdf_docx_paragraphs_json($b0, \strlen($data)));
     }
 }

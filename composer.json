@@ -1,6 +1,7 @@
 {
     "name": "nexdevit/nexpdf",
     "description": "NexPDF for PHP: render, edit, convert, sign and validate PDF documents with the native NexPDF engine (PHP FFI).",
+    "homepage": "https://nexpdf.dev",
     "type": "library",
     "license": "proprietary",
     "keywords": ["pdf", "pdf-a", "signature", "ocr", "conversion"],
@@ -12,6 +13,7 @@
         "psr-4": { "Nexdevit\\NexPdf\\": "src/" }
     },
     "scripts": {
-        "test": "php tests/run.php"
+        "test": "php tests/run.php",
+        "test:sync": "php tests/sync.php"
     }
 }

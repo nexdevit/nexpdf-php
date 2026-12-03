@@ -8,7 +8,9 @@ namespace Nexdevit\NexPdf;
 trait GeneratedDocument
 {
     /**
-     * `nexpdf_save_bytes`
+     * A document opened from a signed PDF keeps its signatures valid: unchanged, the original bytes
+     * come back; with changes they are appended as an incremental update. Changing the password of
+     * a signed document, or nexpdf_save_linearized, rewrites the file and breaks its signatures.
      */
     public function saveBytes(): string
     {
@@ -137,8 +139,16 @@ trait GeneratedDocument
 
     /**
      * OCR: recognise scanned pages and add a searchable text layer. options_json may be NULL:
-     * {"engine":"auto|builtin|tesseract","languages":"por+eng","dpi":300,"pages":[0],"force":false}
-     * Returns a JSON report (free with nexpdf_free_string) or NULL.
+     * {"engine":"auto|builtin|tesseract|neural","languages":"por+eng","dpi":300,"pages":[0],"force":false}
+     * "languages" (codes joined by "+", "," or spaces): Tesseract codes, or the codes neural models
+     * were loaded for (when empty or missing, these two use "por+eng+spa"). The built-in engine supports eng, por, spa, fra,
+     * deu, ita, nld and cat (aliases en, pt, es, fr/fre, de/ger, it, nl/dut, ca; "" = all of them):
+     * it reads only the letters of the listed languages (ß, é, ñ, ã, ...) and corrects doubtful
+     * words with their lexicons. Codes it does not support are listed in "warnings"; when it
+     * supports none of them the call fails (NULL, see nexpdf_last_error).
+     * Returns a JSON report {"engine","pages","skipped","words","confidence","text":[...],
+     * "languages":[...],"warnings":[...]} ("languages": those the built-in engine read) to free
+     * with nexpdf_free_string, or NULL.
      */
     public function ocr(?string $optionsJson = null): string
     {
@@ -209,14 +219,15 @@ trait GeneratedDocument
     /**
      * `nexpdf_add_watermark`
      */
-    public function addWatermark(?string $text = null): int
+    public function addWatermark(?string $text): int
     {
         Native::clear();
         return Native::checked(Native::ffi()->nexpdf_add_watermark($this->handle(), $text));
     }
 
     /**
-     * `nexpdf_encrypt_aes256`
+     * AES-256. user_pw "" or NULL with an owner password: opens without a password, content
+     * encrypted, permissions (print and fill forms) enforced. Empty owner_pw = user_pw; both empty fails.
      */
     public function encryptAes256(?string $userPw = null, ?string $ownerPw = null): int
     {
@@ -345,7 +356,7 @@ trait GeneratedDocument
     /**
      * `nexpdf_add_ink`
      */
-    public function addInk(int $pageIndex, ?string $colorHex, float $strokeWidth, float $opacity, ?string $coords = null): int
+    public function addInk(int $pageIndex, ?string $colorHex, float $strokeWidth, float $opacity, ?string $coords): int
     {
         Native::clear();
         return Native::checked(Native::ffi()->nexpdf_add_ink($this->handle(), $pageIndex, $colorHex, $strokeWidth, $opacity, $coords));
@@ -361,7 +372,10 @@ trait GeneratedDocument
     }
 
     /**
-     * `nexpdf_annotations_json`
+     * Annotations of a page (form widgets, links and popups excluded): [{"num","gen","kind","color",
+     * "contents","llx","lly","urx","ury","author","subject","created","modified" (ISO 8601 or null),
+     * "opacity","border_width","flags":["print","readonly",...],"flags_value"}]. File attachments
+     * ("kind":"FileAttachment") add "file_name".
      */
     public function annotationsJson(int $pageIndex): string
     {
@@ -390,7 +404,7 @@ trait GeneratedDocument
     /**
      * `nexpdf_search_json`
      */
-    public function searchJson(?string $query = null): string
+    public function searchJson(?string $query): string
     {
         Native::clear();
         return Native::takeString(Native::ffi()->nexpdf_search_json($this->handle(), $query));
@@ -415,7 +429,9 @@ trait GeneratedDocument
     }
 
     /**
-     * `nexpdf_add_form_field`
+     * kind: text, checkbox, radio, combobox, listbox, button, signature or barcode. Check boxes and
+     * radio buttons start unchecked (/AS /Off; /Yes is the ticked state). 1 on success, 0 on error
+     * (unknown kind, duplicate name, bad page).
      */
     public function addFormField(int $pageIndex, ?string $kind, ?string $name, float $llx, float $lly, float $urx, float $ury): int
     {
@@ -487,7 +503,7 @@ trait GeneratedDocument
     /**
      * `nexpdf_import_xfdf`
      */
-    public function importXfdf(?string $xfdf = null): int
+    public function importXfdf(?string $xfdf): int
     {
         Native::clear();
         return Native::checked(Native::ffi()->nexpdf_import_xfdf($this->handle(), $xfdf));
@@ -505,14 +521,42 @@ trait GeneratedDocument
     /**
      * `nexpdf_set_annotation_contents`
      */
-    public function setAnnotationContents(int $num, int $generation, ?string $contents = null): int
+    public function setAnnotationContents(int $num, int $generation, ?string $contents): int
     {
         Native::clear();
         return Native::checked(Native::ffi()->nexpdf_set_annotation_contents($this->handle(), $num, $generation, $contents));
     }
 
     /**
-     * Forms (module: forms)
+     * Annotation flags (/F). flags_json: {"readonly":true,"print":false} changes only the flags it
+     * names; ["print","locked"] sets exactly these; a number is the bitmask. Names: invisible, hidden,
+     * print, nozoom, norotate, noview, readonly, locked, togglenoview, lockedcontents. XFDF import and
+     * export keep them (flags="print,readonly"). 1 on success.
+     */
+    public function setAnnotationFlags(int $num, int $generation, ?string $flagsJson): int
+    {
+        Native::clear();
+        return Native::checked(Native::ffi()->nexpdf_set_annotation_flags($this->handle(), $num, $generation, $flagsJson));
+    }
+
+    /**
+     * Colour, opacity and border width, then a new appearance: {"color":"#RRGGBB","opacity":0.5,
+     * "border_width":2}, every key optional (a missing key keeps the current value). 1 on success.
+     */
+    public function setAnnotationStyle(int $num, int $generation, ?string $styleJson): int
+    {
+        Native::clear();
+        return Native::checked(Native::ffi()->nexpdf_set_annotation_style($this->handle(), $num, $generation, $styleJson));
+    }
+
+    /**
+     * [{"name","kind","value","llx","lly","urx","ury","page","widgets":[{"num","gen","page","llx",...,
+     * "on_state"}],"read_only","required"}]; page is the first widget's 0-based page or null, on_state
+     * the export value of a check box / radio widget. Choice fields add "combo","editable",
+     * "multi_select","options":[{"value","text"}] (export value, displayed text). Every field adds
+     * "align" (left, center, right) and, from its /DA, "font_size" (null = auto) and "text_color"
+     * ("#rrggbb"); text fields add "multiline","password","comb","scroll" and "max_len"; signature
+     * fields add "signed" (digitally) and "has_appearance".
      */
     public function formFieldsJson(): string
     {
@@ -523,7 +567,7 @@ trait GeneratedDocument
     /**
      * `nexpdf_fill_form_field`
      */
-    public function fillFormField(?string $name = null, ?string $value = null): int
+    public function fillFormField(?string $name, ?string $value): int
     {
         Native::clear();
         return Native::checked(Native::ffi()->nexpdf_fill_form_field($this->handle(), $name, $value));
@@ -548,9 +592,10 @@ trait GeneratedDocument
     }
 
     /**
-     * `nexpdf_import_form_json`
+     * {"name":"text","check":true,"list":["a","b"]}; returns the fields set, -1 on malformed JSON or
+     * when no named field exists.
      */
-    public function importFormJson(?string $json = null): int
+    public function importFormJson(?string $json): int
     {
         Native::clear();
         return Native::checked(Native::ffi()->nexpdf_import_form_json($this->handle(), $json));
@@ -597,7 +642,7 @@ trait GeneratedDocument
     /**
      * `nexpdf_import_form_xfdf`
      */
-    public function importFormXfdf(?string $xfdf = null): int
+    public function importFormXfdf(?string $xfdf): int
     {
         Native::clear();
         return Native::checked(Native::ffi()->nexpdf_import_form_xfdf($this->handle(), $xfdf));
@@ -655,7 +700,7 @@ trait GeneratedDocument
     /**
      * `nexpdf_set_page_labels_json`
      */
-    public function setPageLabelsJson(?string $json = null): int
+    public function setPageLabelsJson(?string $json): int
     {
         Native::clear();
         return Native::checked(Native::ffi()->nexpdf_set_page_labels_json($this->handle(), $json));
@@ -673,7 +718,7 @@ trait GeneratedDocument
     /**
      * `nexpdf_set_outlines_json`
      */
-    public function setOutlinesJson(?string $json = null): int
+    public function setOutlinesJson(?string $json): int
     {
         Native::clear();
         return Native::checked(Native::ffi()->nexpdf_set_outlines_json($this->handle(), $json));
@@ -752,7 +797,10 @@ trait GeneratedDocument
     }
 
     /**
-     * Digital signatures (module: signatures). Write the signed bytes as-is: re-saving breaks them.
+     * Digital signatures (module: signatures). Keep the signed bytes as they are, or open them and save
+     * with nexpdf_save_bytes (an incremental update keeps the signatures valid); other saves break them.
+     * nexpdf_sign_pades signs invisibly with a new self-signed certificate, in a new field; for a
+     * visible signature or an existing field use nexpdf_sign_pkcs12 (p12 NULL = self-signed).
      */
     public function signPades(?string $signer = null, ?string $reason = null, ?string $location = null): string
     {
@@ -776,9 +824,10 @@ trait GeneratedDocument
      * 1. nexpdf_prepare_external_signature -> PDF with an empty signature (options as for
      *    nexpdf_sign_pkcs12: name, reason, location, field, appearance).
      * 2. nexpdf_external_signature_data -> bytes to sign (DER signed attributes; sign their
-     *    SHA-256 on devices that take a digest).
+     *    SHA-256 on devices that take a digest). With a "policy", use
+     *    nexpdf_external_signature_data_with_options and pass it (and "level") again.
      * 3. nexpdf_complete_external_signature -> signed PDF. algorithm: 0 RSA PKCS#1 v1.5 SHA-256,
-     *    1 ECDSA SHA-256 (DER or raw r||s). options: {"tsa_url":"…","ltv":true}.
+     *    1 ECDSA SHA-256 (DER or raw r||s). options: {"tsa_url":"…","level":"B-T","ltv":true,"policy":"…"}.
      */
     public function prepareExternalSignature(string $cert, ?string $optionsJson = null): string
     {
@@ -863,7 +912,7 @@ trait GeneratedDocument
      * Ink annotation with several strokes "x,y;x,y|x,y;x,y" (PDF points), subject "Signature".
      *  Visual only; use nexpdf_sign_pades for a cryptographic signature.
      */
-    public function addInkSignature(int $pageIndex, ?string $colorHex, float $strokeWidth, ?string $strokes = null): int
+    public function addInkSignature(int $pageIndex, ?string $colorHex, float $strokeWidth, ?string $strokes): int
     {
         Native::clear();
         return Native::checked(Native::ffi()->nexpdf_add_ink_signature($this->handle(), $pageIndex, $colorHex, $strokeWidth, $strokes));
@@ -881,7 +930,7 @@ trait GeneratedDocument
     /**
      * `nexpdf_attachment_data`
      */
-    public function attachmentData(?string $name = null): string
+    public function attachmentData(?string $name): string
     {
         Native::clear();
         return Native::takeBytes(Native::ffi()->nexpdf_attachment_data($this->handle(), $name));
@@ -910,7 +959,7 @@ trait GeneratedDocument
     /**
      * `nexpdf_edit_text`
      */
-    public function editText(int $page, ?string $id = null, ?string $changeJson = null): int
+    public function editText(int $page, ?string $id, ?string $changeJson = null): int
     {
         Native::clear();
         return Native::checked(Native::ffi()->nexpdf_edit_text($this->handle(), $page, $id, $changeJson));
@@ -928,7 +977,7 @@ trait GeneratedDocument
     /**
      * `nexpdf_delete_content`
      */
-    public function deleteContent(int $page, ?string $id = null): int
+    public function deleteContent(int $page, ?string $id): int
     {
         Native::clear();
         return Native::checked(Native::ffi()->nexpdf_delete_content($this->handle(), $page, $id));
@@ -956,7 +1005,7 @@ trait GeneratedDocument
     /**
      * `nexpdf_remove_attachment`
      */
-    public function removeAttachment(?string $name = null): int
+    public function removeAttachment(?string $name): int
     {
         Native::clear();
         return Native::checked(Native::ffi()->nexpdf_remove_attachment($this->handle(), $name));
@@ -970,5 +1019,432 @@ trait GeneratedDocument
         Native::clear();
         $b5 = Native::buffer($data);
         return Native::checked(Native::ffi()->nexpdf_add_file_attachment_annot($this->handle(), $pageIndex, $x, $y, $name, $b5, \strlen($data), $mime, $description));
+    }
+
+    /**
+     * Fills a PDF template in place: AcroForm fields by name (dotted names follow the data),
+     *  placeholders in page text lines, then flattens with {"flatten":true}. Rows that no longer
+     *  fit break onto new pages; {"header_height":pt,"footer_height":pt} (default: no header, a
+     *  72 pt footer) mark the text rows and graphics at the top / bottom edge that repeat in place
+     *  on every page. Returns the number of fields and text lines filled, or -1.
+     */
+    public function templateFillPdf(?string $dataJson = null, ?string $optionsJson = null): int
+    {
+        Native::clear();
+        return Native::checked(Native::ffi()->nexpdf_template_fill_pdf($this->handle(), $dataJson, $optionsJson));
+    }
+
+    /**
+     * Adds a document time-stamp from a TSA. options: {"tsa_url":"http://…" (required),
+     *  "hash":"SHA-256"|"SHA-384"|"SHA-512","field":"Timestamp1","reserved":16384,"ltv":true}.
+     *  With "ltv" the certificates / OCSP / CRLs of every earlier signature and time-stamp go
+     *  into /DSS first: B-LTA after a B-T signature, or archive renewal of a B-LTA file.
+     */
+    public function addDocumentTimestamp(?string $optionsJson = null): string
+    {
+        Native::clear();
+        return Native::takeBytes(Native::ffi()->nexpdf_add_document_timestamp($this->handle(), $optionsJson));
+    }
+
+    /**
+     * Document time-stamp from your own TSA or HSM, in steps that need no state in between:
+     * 1. nexpdf_prepare_document_timestamp -> PDF with an empty time-stamp (options as above,
+     *    without tsa_url).
+     * 2. nexpdf_document_timestamp_request -> DER TimeStampReq (hash NULL = SHA-256), to POST as
+     *    application/timestamp-query.
+     * 3. nexpdf_complete_document_timestamp -> time-stamped PDF; token is the DER TimeStampResp or
+     *    TimeStampToken, which must verify and match the document.
+     */
+    public function prepareDocumentTimestamp(?string $optionsJson = null): string
+    {
+        Native::clear();
+        return Native::takeBytes(Native::ffi()->nexpdf_prepare_document_timestamp($this->handle(), $optionsJson));
+    }
+
+    /**
+     * Reply by author to an annotation (or to another reply). Returns the reply's object number
+     *  (generation 0), or 0.
+     */
+    public function replyToAnnotation(int $pageIndex, int $num, int $generation, ?string $author, ?string $text): int
+    {
+        Native::clear();
+        return Native::checked(Native::ffi()->nexpdf_reply_to_annotation($this->handle(), $pageIndex, $num, $generation, $author, $text));
+    }
+
+    /**
+     * The thread under an annotation, oldest first, replies to replies included:
+     *  [{"num","gen","in_reply_to":{"num","gen"},"author","date" (ISO 8601),"text","state","state_model"}].
+     *  state / state_model are null for plain replies. NULL on failure.
+     */
+    public function annotationRepliesJson(int $pageIndex, int $num, int $generation): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_annotation_replies_json($this->handle(), $pageIndex, $num, $generation));
+    }
+
+    /**
+     * Sets a reviewer's state: "Accepted", "Rejected", "Cancelled", "Completed", "None" (Review)
+     *  or "Marked", "Unmarked" (Marked), as a hidden state reply. Returns its object number, or 0.
+     */
+    public function setAnnotationState(int $pageIndex, int $num, int $generation, ?string $author = null, ?string $state = null): int
+    {
+        Native::clear();
+        return Native::checked(Native::ffi()->nexpdf_set_annotation_state($this->handle(), $pageIndex, $num, $generation, $author, $state));
+    }
+
+    /**
+     * Tables of page_index (or of every page when page_index < 0): ruled tables from the page's
+     *  lines and rectangles (merged cells as row_span / col_span; missing column lines inferred from
+     *  the text) and unruled tables from column-aligned words. Returns {"tables":[{"page","bbox",
+     *  "kind":"ruled"|"unruled","n_rows","n_cols","header_rows","rotation","pages","row_pages",
+     *  "rows":[[{"text","bbox","row","col","row_span","col_span"}]],"csv","markdown"}]}. Rotated
+     *  tables report their text direction in "rotation" (degrees); over every page, a table that
+     *  continues on the next page is merged ("pages", and "row_pages" per row). options_json may be
+     *  NULL: {"ruled":true,"unruled":true,"min_unruled_lines":2,"merge_pages":true}.
+     */
+    public function extractTablesJson(int $pageIndex, ?string $optionsJson = null): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_extract_tables_json($this->handle(), $pageIndex, $optionsJson));
+    }
+
+    /**
+     * Label / value pairs from the layout ("Invoice no.: 123", a label above its value, labelled
+     *  cells) and typed entities (date, amount with currency, iban, email, phone, vat) with
+     *  normalised values. Returns {"pairs":[{"key","name","value","type","normalized","currency"?,
+     *  "page","key_bbox","value_bbox","source"}],"entities":[{"type","text","normalized",
+     *  "currency"?,"page","bbox"}]}. options_json may be NULL: {"pages":[0],"date_order":"dmy"|"mdy"}.
+     */
+    public function extractKeyValuesJson(?string $optionsJson = null): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_extract_key_values_json($this->handle(), $optionsJson));
+    }
+
+    /**
+     * A prompt for extracting schema_json (JSON Schema, or shorthand like {"total":"number",
+     *  "date":"date","items":[{"description":"string"}]}) with the language model of your choice:
+     *  page text in reading order, tables as Markdown and detected key-values. Returns {"system",
+     *  "prompt","response_schema","pages","truncated","chars"}; send system + prompt to the model.
+     *  options_json may be NULL: {"max_chars":60000,"pages":[...],"tables":true,"key_values":true,
+     *  "instructions":"..."}. The engine makes no network calls.
+     */
+    public function extractionPromptJson(?string $schemaJson, ?string $optionsJson = null): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_extraction_prompt_json($this->handle(), $schemaJson, $optionsJson));
+    }
+
+    /**
+     * Validates and coerces a model's answer (JSON, fenced JSON or JSON in prose) against
+     *  schema_json: types, required fields, enums, number and date normalisation. With doc (may be
+     *  NULL) each value is grounded on the pages. Returns {"valid","value","errors":[{"path",
+     *  "message"}],"warnings":[...],"fields":[{"path","value","found","page"?,"bbox"?,
+     *  "match":"exact"|"normalized"}]}.
+     */
+    public function extractionValidateJson(?string $schemaJson, ?string $answerJson): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_extraction_validate_json($this->handle(), $schemaJson, $answerJson));
+    }
+
+    /**
+     * Classifies the document into one of labels_json (["invoice","contract"] or
+     *  [{"label","keywords":[...],"description"}]; known labels have built-in keywords). Returns
+     *  {"label"|null,"scores":[{"label","score","confidence","matched"}],"system","prompt",
+     *  "response_schema"}, the prompt being for LLM classification.
+     */
+    public function classifyDocumentJson(?string $labelsJson): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_classify_document_json($this->handle(), $labelsJson));
+    }
+
+    /**
+     * {"has_xfa","dynamic","field_count","acroform_field_count","data_value_count","packets":[…]}
+     */
+    public function xfaInfoJson(): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_xfa_info_json($this->handle()));
+    }
+
+    /**
+     * format "xml" (default when NULL: the data document, <form1>…</form1>) or "json" (flat
+     *  {"path":"value"}). NULL when the document has no XFA.
+     */
+    public function xfaExportData(?string $format = null): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_xfa_export_data($this->handle(), $format));
+    }
+
+    /**
+     * XML replaces the data; JSON (flat paths or nested objects) sets the given values, creating
+     *  repeated groups. Static forms get their AcroForm fields updated too. Values imported, or -1.
+     */
+    public function xfaImportData(?string $data, ?string $format = null): int
+    {
+        Native::clear();
+        return Native::checked(Native::ffi()->nexpdf_xfa_import_data($this->handle(), $data, $format));
+    }
+
+    /**
+     * Converts to a plain AcroForm PDF and removes XFA; dynamic forms are laid out from the
+     *  template into new pages. Number of AcroForm fields, or -1.
+     */
+    public function xfaToAcroform(): int
+    {
+        Native::clear();
+        return Native::checked(Native::ffi()->nexpdf_xfa_to_acroform($this->handle()));
+    }
+
+    /**
+     * Converts and flattens: a plain PDF with the values drawn. Flattened widgets, or -1.
+     */
+    public function xfaFlatten(): int
+    {
+        Native::clear();
+        return Native::checked(Native::ffi()->nexpdf_xfa_flatten($this->handle()));
+    }
+
+    /**
+     * Removes XFA, keeping the AcroForm fields and pages: 1 removed, 0 no XFA, -1 error.
+     */
+    public function xfaRemove(): int
+    {
+        Native::clear();
+        return Native::checked(Native::ffi()->nexpdf_xfa_remove($this->handle()));
+    }
+
+    /**
+     * Converts to AcroForm with options_json {"scripts":true,"flatten":false} (NULL: defaults).
+     *  Returns {"flattened","fields","pages","warnings":[…],"validation_errors":[{"som","test",
+     *  "severity","message"}]}, NULL on error.
+     */
+    public function xfaToAcroformJson(?string $optionsJson = null): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_xfa_to_acroform_json($this->handle(), $optionsJson));
+    }
+
+    /**
+     * Runs initialize/calculate/validate and stores calculated values in the data. Returns
+     *  {"data_changed","warnings":[…],"validation_errors":[…]}, NULL on error.
+     */
+    public function xfaRunScriptsJson(): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_xfa_run_scripts_json($this->handle()));
+    }
+
+    /**
+     * Word-level text comparison of a (old) and b (new) (module: viewer). options_json may be NULL:
+     *  {"ignore_case":false,"ignore_punctuation":false,"detect_moves":true,"min_move_words":3,
+     *   "align":"document"|"index","page_map":[[old_page,new_page],…]}. Returns
+     *  {"pages_old","pages_new","summary":{"words_old","words_new","words_equal","inserted","deleted",
+     *   "replaced","moved","words_inserted","words_deleted","words_moved","similarity","truncated"},
+     *   "changes":[{"type":"inserted"|"deleted"|"replaced"|"moved","old_text","new_text","old_page",
+     *   "new_page","old_rects":[{"page","rect":[llx,lly,urx,ury]}],"new_rects":[…]}]}.
+     */
+    public function compareTextJson(Document $b, ?string $optionsJson = null): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_compare_text_json($this->handle(), $b->handle(), $optionsJson));
+    }
+
+    /**
+     * The comparison as a new PDF with highlight annotations (module: viewer): deleted words red on
+     *  the old pages, inserted green on the new pages, moved blue. Options: those above plus
+     *  "output":"both" (old pages then new pages, default)|"old"|"new"|"side_by_side" (one wide page
+     *  per page pair, marks burnt in), "author", "deleted_color"/"inserted_color"/"moved_color"
+     *  ("#RRGGBB"). Open the result with nexpdf_open_bytes.
+     */
+    public function compareAnnotate(Document $b, ?string $optionsJson = null): string
+    {
+        Native::clear();
+        return Native::takeBytes(Native::ffi()->nexpdf_compare_annotate($this->handle(), $b->handle(), $optionsJson));
+    }
+
+    /**
+     * Renders page_index (every page when < 0) and reads its barcodes (module: conversion).
+     *  options_json may be NULL: {"formats":["qr_code","data_matrix","aztec","pdf_417","code_128",
+     *  "code_39","code_93","ean_13","ean_8","upc_a","upc_e","itf","codabar",…],"dpi":200,
+     *  "try_harder":true,"pure_barcode":false,"multiple":true,"tile_scan":true}. Returns
+     *  [{"format","text","bytes_base64","page","rect":[llx,lly,urx,ury],"points":[[x,y],…]}] in PDF
+     *  points; bytes_base64 is the raw payload of 2D codes, null for linear codes.
+     */
+    public function readBarcodesJson(int $pageIndex, ?string $optionsJson = null): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_read_barcodes_json($this->handle(), $pageIndex, $optionsJson));
+    }
+
+    /**
+     * Draws text as a vector barcode (white background, quiet zone) into the rectangle in PDF points
+     *  (module: editor). format: "qr_code", "data_matrix", "aztec", "pdf_417", "code_128",
+     *  "code_39", "code_93", "ean_13" (12 digits + computed check digit, or 13), "ean_8", "upc_a",
+     *  "upc_e", "itf", "codabar", "telepen". EAN / UPC get their digits printed under the bars.
+     */
+    public function addBarcode(int $pageIndex, float $llx, float $lly, float $urx, float $ury, ?string $format, ?string $text): int
+    {
+        Native::clear();
+        return Native::checked(Native::ffi()->nexpdf_add_barcode($this->handle(), $pageIndex, $llx, $lly, $urx, $ury, $format, $text));
+    }
+
+    /**
+     * Changes (from any client) with a Lamport clock above since_version:
+     *  {"format":"nexpdf-sync/1","client","clock","changes":[{"id","type","version":{"lamport","client"},"deleted","hash","data"}]}.
+     */
+    public function syncExportJson(int $sinceVersion): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_sync_export_json($this->handle(), $sinceVersion));
+    }
+
+    /**
+     * Only the changes made under this document's client id above since_version (what a client
+     *  pushes); pass the returned "clock" as since_version next time.
+     */
+    public function syncExportLocalJson(int $sinceVersion): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_sync_export_local_json($this->handle(), $sinceVersion));
+    }
+
+    /**
+     * Applies remote changes, last writer wins per record (higher Lamport clock, then higher
+     *  client id). Returns {"ok","clock","applied":[ids],"ignored":[ids],"conflicts":[{"id","winner","local","remote"}],"errors":[{"id","error"}]}.
+     */
+    public function syncApplyJson(?string $changesJson): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_sync_apply_json($this->handle(), $changesJson));
+    }
+
+    /**
+     * Every record with its version, base records and tombstones included.
+     */
+    public function syncSnapshotJson(): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_sync_snapshot_json($this->handle()));
+    }
+
+    /**
+     * Client id ([A-Za-z0-9-_.:@], 1-64) this copy versions its changes under. Returns 1 on success.
+     */
+    public function syncSetClientId(?string $clientId): int
+    {
+        Native::clear();
+        return Native::checked(Native::ffi()->nexpdf_sync_set_client_id($this->handle(), $clientId));
+    }
+
+    /**
+     * Rule-based PDF/A validation (ISO 19005-1 to -4). level: "1a" "1b" "2a" "2b" "2u" "3a" "3b"
+     *  "3u" "4" "4e" "4f" (also "PDF/A-2b"); NULL or "" uses the level the document declares, else 2b.
+     *  Returns {"compliant":bool,"level":"PDF/A-2b","failures":[{"clause":"6.2.11.4.1","message",
+     *  "page":1|null,"object":"12 0 R"|null}]}, NULL on failure. Free with nexpdf_free_string.
+     */
+    public function validatePdfaJson(?string $level = null): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_validate_pdfa_json($this->handle(), $level));
+    }
+
+    /**
+     * PDF/UA validation (ISO 14289): the part the document declares (2 selects PDF/UA-2), else
+     *  PDF/UA-1. Same JSON as nexpdf_validate_pdfa_json with "level" "PDF/UA-1" or "PDF/UA-2".
+     */
+    public function validatePdfuaJson(): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_validate_pdfua_json($this->handle()));
+    }
+
+    /**
+     * Converts to a PDF/A level (as above; NULL or "" is 2b). Level A tags the document first.
+     *  1 when the result validates against the level; 0 otherwise, and nexpdf_last_error() lists
+     *  the clauses still failed (the fixes that could be made are kept).
+     */
+    public function convertPdfaLevel(?string $level = null): int
+    {
+        Native::clear();
+        return Native::checked(Native::ffi()->nexpdf_convert_pdfa_level($this->handle(), $level));
+    }
+
+    /**
+     * The words of page_index with exact boxes from the fonts' glyph widths and the text state:
+     *  {"page","words":[{"text","bbox":[llx,lly,urx,ury],"quad":[x0,y0,x1,y1,x2,y2,x3,y3],"font",
+     *  "size","angle","line"}]}; quad runs baseline start, baseline end, top end, top start, so it
+     *  follows rotated text. options_json may be NULL; {"glyphs":true} adds "glyphs":[{"text",
+     *  "bbox","quad","code"}]. NULL on failure. Free with nexpdf_free_string.
+     */
+    public function pageWordsJson(int $pageIndex, ?string $optionsJson = null): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_page_words_json($this->handle(), $pageIndex, $optionsJson));
+    }
+
+    /**
+     * Draws text as a vector barcode like nexpdf_add_barcode (module: editor), with options_json
+     *  (may be NULL): {"human_readable":"auto"|"always"|"never","quiet_zone":10,"background":true,
+     *  "color":"#000000"}. "auto" prints the digits under EAN-13, EAN-8, UPC-A and UPC-E in the
+     *  standard layout; "always" also prints the text under other linear codes. Returns 1 on success.
+     */
+    public function addBarcodeEx(int $pageIndex, float $llx, float $lly, float $urx, float $ury, ?string $format, ?string $text, ?string $optionsJson = null): int
+    {
+        Native::clear();
+        return Native::checked(Native::ffi()->nexpdf_add_barcode_ex($this->handle(), $pageIndex, $llx, $lly, $urx, $ury, $format, $text, $optionsJson));
+    }
+
+    /**
+     * Converts to a PDF/A level ("1a" ... "4f"; NULL or "" is 2b) and returns the report:
+     *  {"level","compliant","fixed":[...],"substitutions":[{"original","substitute","exact",
+     *  "widths_adjusted"}],"remaining":[{"clause","message","page","object"}]}. flatten_dpi: the
+     *  resolution PDF/A-1 transparency is flattened at (<= 0 selects 300); substitute_fonts 0
+     *  leaves non-embedded non-standard fonts alone. NULL on failure. Free with nexpdf_free_string.
+     */
+    public function convertPdfaJson(?string $level, float $flattenDpi, int $substituteFonts): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_convert_pdfa_json($this->handle(), $level, $flattenDpi, $substituteFonts));
+    }
+
+    /**
+     * Converts to PDF/UA-1 or PDF/UA-2 (part 1 or 2): tags an untagged document, embeds fonts and,
+     *  for part 2, uses the PDF 2.0 structure namespace, structure destinations and the annotation
+     *  rules. lang (NULL or "" is "en-US") applies when the document has no language. Returns
+     *  {"profile","compliant","fixed":[...],"warnings":[...],"substitutions":[...],"remaining":[...]},
+     *  NULL on failure. Free with nexpdf_free_string.
+     */
+    public function convertPdfuaJson(int $part, ?string $lang = null): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_convert_pdfua_json($this->handle(), $part, $lang));
+    }
+
+    /**
+     * Validates against PDF/UA-1 or PDF/UA-2 (part 1 or 2) whatever the document declares. Same
+     *  JSON as nexpdf_validate_pdfua_json. NULL on failure. Free with nexpdf_free_string.
+     */
+    public function validatePdfuaPartJson(int $part): string
+    {
+        Native::clear();
+        return Native::takeString(Native::ffi()->nexpdf_validate_pdfua_part_json($this->handle(), $part));
+    }
+
+    /**
+     * Shows a picture (a drawn, typed or scanned signature) in the signature field `name`, without
+     *  signing it digitally: rgba holds width x height RGBA pixels (transparent pixels stay
+     *  transparent), scaled to fit every widget of the field and centred. A later digital signature
+     *  into the field replaces it. nexpdf_form_fields_json reports it as "has_appearance". Returns
+     *  1, 0 on error (module: forms).
+     */
+    public function setSignatureAppearance(?string $name, string $rgba, int $width, int $height): int
+    {
+        Native::clear();
+        $b2 = Native::buffer($rgba);
+        return Native::checked(Native::ffi()->nexpdf_set_signature_appearance($this->handle(), $name, $b2, \strlen($rgba), $width, $height));
     }
 }

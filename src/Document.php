@@ -45,14 +45,15 @@ final class Document
      */
     public static function openBytes(string $data, ?string $password = null): self
     {
-        if ($password !== null) {
-            return NexPdf::openBytesWithPassword($data, $password);
-        }
+        // Office files, books and comics are converted; they carry no PDF password.
         if (self::isEbookZip($data)) {
             return NexPdf::openEbook($data);
         }
         if (str_starts_with($data, "PK\x03\x04")) {
             return NexPdf::openOffice($data);
+        }
+        if ($password !== null) {
+            return NexPdf::openBytesWithPassword($data, $password);
         }
         Native::clear();
         return self::adopt(Native::ffi()->nexpdf_open_bytes(Native::buffer($data), \strlen($data)));
